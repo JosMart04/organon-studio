@@ -218,6 +218,7 @@ function VisorDocumento({
               text={seleccion.texto}
               x={seleccion.x}
               y={seleccion.y}
+              alto={seleccion.alto}
               workId={libro?.id}
               philosopherId={libro?.philosopherId}
               onGuardar={() => {

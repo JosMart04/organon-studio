@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -11,6 +11,12 @@ import { cn } from "@/lib/cn";
  * fixed` no es purismo: `showModal()` trae de fábrica el atrapado del foco, el
  * cierre con Escape, el fondo inerte y el papel de `aria-modal`. Todo eso,
  * hecho a mano, es donde se cuelan los fallos de accesibilidad.
+ *
+ * El foco inicial va al campo con `autoFocus`; si no hay ninguno decide el
+ * navegador, que enfoca el primer elemento que lo admita. React no deja el
+ * atributo en el DOM: enfoca el campo una sola vez, al montarlo, y dentro de un
+ * diálogo cerrado eso no hace nada. Por eso el contenido se monta al abrir, y
+ * es la cabecera, que va antes que los campos, quien abre el modal.
  */
 export function Dialog({
   open,
@@ -31,14 +37,9 @@ export function Dialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
 
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
+  // Antes de pintar: al cerrar, el contenido ya no está y se vería el marco vacío.
+  useLayoutEffect(() => {
+    if (!open && ref.current?.open) ref.current.close();
   }, [open]);
 
   return (
@@ -61,32 +62,45 @@ export function Dialog({
         wide && "w-[min(94vw,46rem)]",
       )}
     >
-      <header className="flex items-start justify-between gap-3 border-b border-ink-800 px-5 py-3.5">
-        <div className="min-w-0">
-          <h2 className="font-serif text-[17px] text-ink-50">{title}</h2>
-          {description && (
-            <p className="mt-0.5 text-[12px] leading-relaxed text-ink-400">{description}</p>
+      {open && (
+        <>
+          <header
+            ref={abrirModal}
+            className="flex items-start justify-between gap-3 border-b border-ink-800 px-5 py-3.5"
+          >
+            <div className="min-w-0">
+              <h2 className="font-serif text-[17px] text-ink-50">{title}</h2>
+              {description && (
+                <p className="mt-0.5 text-[12px] leading-relaxed text-ink-400">{description}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar"
+              className="shrink-0 rounded p-1 text-ink-500 transition-colors hover:bg-ink-800 hover:text-ink-200"
+            >
+              <X className="size-4" />
+            </button>
+          </header>
+
+          <div className="max-h-[70vh] overflow-y-auto px-5 py-4">{children}</div>
+
+          {footer && (
+            <footer className="flex items-center justify-end gap-2 border-t border-ink-800 px-5 py-3">
+              {footer}
+            </footer>
           )}
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Cerrar"
-          className="shrink-0 rounded p-1 text-ink-500 transition-colors hover:bg-ink-800 hover:text-ink-200"
-        >
-          <X className="size-4" />
-        </button>
-      </header>
-
-      <div className="max-h-[70vh] overflow-y-auto px-5 py-4">{children}</div>
-
-      {footer && (
-        <footer className="flex items-center justify-end gap-2 border-t border-ink-800 px-5 py-3">
-          {footer}
-        </footer>
+        </>
       )}
     </dialog>
   );
+}
+
+/** `ref` de la cabecera: React la asigna antes de montar los campos que la siguen. */
+function abrirModal(cabecera: HTMLElement | null) {
+  const dialog = cabecera?.closest("dialog");
+  if (dialog && !dialog.open) dialog.showModal();
 }
 
 /** Campo de formulario con su etiqueta y su pista, para no repetirlo doce veces. */

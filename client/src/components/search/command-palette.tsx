@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BookMarked, Loader2, Quote, RefreshCw, SquareSigma, User } from "lucide-react";
 import { search } from "@/lib/api";
@@ -34,14 +34,6 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const [activo, setActivo] = useState(0);
   const [versionEstado, setVersionEstado] = useState(0);
   const [actualizando, setActualizando] = useState(false);
-  const entradaRef = useRef<HTMLInputElement>(null);
-
-  // showModal() enfoca el primer botón del diálogo (la X de cerrar), y React no
-  // deja en el DOM el atributo autofocus que lo evitaría. Los efectos del hijo
-  // corren antes, así que esto llega justo después de abrirlo: se escribe sin clic.
-  useEffect(() => {
-    entradaRef.current?.focus();
-  }, []);
 
   const palabras = useDiferido(consulta.trim(), 200);
   const porPalabras = useAsync(() => search.text(palabras), [palabras], {
@@ -133,7 +125,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     >
       <div className="space-y-3">
         <input
-          ref={entradaRef}
+          autoFocus
           value={consulta}
           onChange={(e) => {
             setConsulta(e.target.value);

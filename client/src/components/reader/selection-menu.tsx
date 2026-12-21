@@ -6,6 +6,7 @@ import { BookMarked, BookPlus, Bot, Loader2, Quote, SquarePlus, X } from "lucide
 import { semantics } from "@/lib/api";
 import type { ResolvedTerm } from "@/types/organon";
 import { humanize } from "@/components/ui/badges";
+import { usePosicionMenu } from "@/components/reader/use-posicion-menu";
 
 /**
  * Menú flotante sobre el texto seleccionado, con los gestos que se hacen de
@@ -20,6 +21,7 @@ export function SelectionMenu({
   text,
   x,
   y,
+  alto,
   workId,
   philosopherId,
   passageId,
@@ -31,6 +33,7 @@ export function SelectionMenu({
   text: string;
   x: number;
   y: number;
+  alto: number;
   workId?: number;
   philosopherId?: number;
   passageId?: number;
@@ -41,6 +44,7 @@ export function SelectionMenu({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const menuRef = usePosicionMenu(x, y, alto);
   const [lookup, setLookup] = useState<ResolvedTerm>();
   const [looking, setLooking] = useState(false);
   const [notFound, setNotFound] = useState(false);
@@ -96,12 +100,12 @@ export function SelectionMenu({
 
   return (
     <div
-      className="absolute z-20 -translate-x-1/2 -translate-y-full pb-2"
-      style={{ left: x, top: y }}
+      ref={menuRef}
+      className="absolute left-0 top-0 z-20 w-max max-w-[min(100%-1rem,34rem)]"
       // Soltar el ratón sobre el menú no debe volver a calcular la selección.
       onMouseUp={(e) => e.stopPropagation()}
     >
-      <div className="w-max max-w-[min(92vw,34rem)] rounded-lg border border-ink-600 bg-ink-800 shadow-xl shadow-black/50">
+      <div className="rounded-lg border border-ink-600 bg-ink-800 shadow-xl shadow-black/50">
         <div
           className="flex flex-wrap items-center gap-0.5 p-1"
           // Sin esto, pulsar un botón borra la selección antes del clic.
