@@ -16,7 +16,7 @@ import { DocumentPanel } from "@/components/reader/document-panel";
 import { useDocumentoActivo } from "@/components/reader/use-documento-activo";
 import { useSeleccion } from "@/components/reader/use-seleccion";
 import { SocraticButton, SocraticPanel } from "@/components/ai/socratic-panel";
-import { PassageDialog } from "@/components/create/create-dialogs";
+import { PassageDialog, TermDialog } from "@/components/create/create-dialogs";
 
 type Vista = "notas" | "documento";
 
@@ -26,6 +26,14 @@ interface Borrador {
   texto: string;
   locator: string;
   workId?: number;
+}
+
+/** Una palabra seleccionada, camino del glosario del autor que se está leyendo. */
+interface Palabra {
+  clave: number;
+  termino: string;
+  philosopherId: number;
+  workId: number;
 }
 
 export default function ReaderPage() {
@@ -59,6 +67,7 @@ function Lector() {
   const [asistenteAbierto, setAsistenteAbierto] = useState(false);
   const [textoAsistente, setTextoAsistente] = useState<string>();
   const [borrador, setBorrador] = useState<Borrador>();
+  const [palabra, setPalabra] = useState<Palabra>();
   const corpusVersion = useCorpusVersion();
   const refrescar = useRefrescarCorpus();
   const works = useAsync(() => corpus.listWorks(), [corpusVersion]);
@@ -95,7 +104,7 @@ function Lector() {
 
   const glossary = useAsync(
     () => semantics.readingContext(activeWork!.philosopherId, activeWork!.id),
-    [activeWork?.philosopherId, activeWork?.id],
+    [activeWork?.philosopherId, activeWork?.id, corpusVersion],
     { enabled: activeWork !== undefined },
   );
 
@@ -137,6 +146,14 @@ function Lector() {
     setTextoAsistente(texto);
     setAsistenteAbierto(true);
   };
+
+  const anotar = (termino: string, libro: Work) =>
+    setPalabra({
+      clave: Date.now(),
+      termino,
+      philosopherId: libro.philosopherId,
+      workId: libro.id,
+    });
 
   if (works.error) {
     return (
@@ -195,6 +212,7 @@ function Lector() {
               index={passageIndex}
               onIndexChange={(index) => workId !== undefined && setPicked({ workId, index })}
               loading={passages.loading}
+              onAnotar={anotar}
               onPreguntar={preguntar}
             />
           ) : (
@@ -212,6 +230,7 @@ function Lector() {
                   workId: activo.documento?.workId ?? workId,
                 })
               }
+              onAnotar={anotar}
               onPreguntar={preguntar}
             />
           )}
@@ -250,6 +269,18 @@ function Lector() {
           defaultWorkId={borrador.workId}
           defaultText={borrador.texto}
           defaultLocator={borrador.locator}
+        />
+      )}
+
+      {palabra && (
+        <TermDialog
+          key={palabra.clave}
+          open
+          onClose={() => setPalabra(undefined)}
+          onCreated={refrescar}
+          defaultTerm={palabra.termino}
+          defaultPhilosopherId={palabra.philosopherId}
+          defaultWorkId={palabra.workId}
         />
       )}
     </div>
@@ -298,6 +329,7 @@ function SourcePanel({
   index,
   onIndexChange,
   loading,
+  onAnotar,
   onPreguntar,
 }: {
   work: Work | undefined;
@@ -306,6 +338,7 @@ function SourcePanel({
   index: number;
   onIndexChange: (i: number) => void;
   loading: boolean;
+  onAnotar: (texto: string, libro: Work) => void;
   onPreguntar: (texto: string) => void;
 }) {
   const passage = passages[index];
@@ -372,6 +405,7 @@ function SourcePanel({
               key={passage.id}
               passage={passage}
               work={work}
+              onAnotar={onAnotar}
               onPreguntar={onPreguntar}
             />
           )}
@@ -413,10 +447,12 @@ function SourcePanel({
 function SelectableText({
   passage,
   work,
+  onAnotar,
   onPreguntar,
 }: {
   passage: Passage;
   work: Work;
+  onAnotar: (texto: string, libro: Work) => void;
   onPreguntar: (texto: string) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -438,6 +474,10 @@ function SelectableText({
           workId={work.id}
           philosopherId={work.philosopherId}
           passageId={passage.id}
+          onAnotar={() => {
+            onAnotar(seleccion.texto, work);
+            limpiar();
+          }}
           onPreguntar={() => {
             onPreguntar(seleccion.texto);
             limpiar();

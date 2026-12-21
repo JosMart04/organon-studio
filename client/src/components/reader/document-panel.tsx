@@ -31,6 +31,7 @@ export function DocumentPanel({
   onCerrar,
   onVincular,
   onGuardar,
+  onAnotar,
   onPreguntar,
 }: {
   activo: DocumentoActivo;
@@ -39,6 +40,7 @@ export function DocumentPanel({
   onCerrar: () => void;
   onVincular: (workId: number | undefined) => void;
   onGuardar: (texto: string, locator: string) => void;
+  onAnotar: (texto: string, libro: Work) => void;
   onPreguntar: (texto: string) => void;
 }) {
   const [versionRecientes, setVersionRecientes] = useState(0);
@@ -58,6 +60,7 @@ export function DocumentPanel({
         onVincular={onVincular}
         onPaginaVisible={activo.recordarPagina}
         onGuardar={onGuardar}
+        onAnotar={onAnotar}
         onPreguntar={onPreguntar}
       />
     );
@@ -100,6 +103,7 @@ function VisorDocumento({
   onVincular,
   onPaginaVisible,
   onGuardar,
+  onAnotar,
   onPreguntar,
 }: {
   documento: DocumentoLocal;
@@ -109,6 +113,7 @@ function VisorDocumento({
   onVincular: (workId: number | undefined) => void;
   onPaginaVisible: (pagina: number) => void;
   onGuardar: (texto: string, locator: string) => void;
+  onAnotar: (texto: string, libro: Work) => void;
   onPreguntar: (texto: string) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -219,6 +224,13 @@ function VisorDocumento({
                 onGuardar(seleccion.texto, referencia(seleccion.pagina));
                 limpiar();
               }}
+              onAnotar={
+                libro &&
+                (() => {
+                  onAnotar(seleccion.texto, libro);
+                  limpiar();
+                })
+              }
               onPreguntar={() => {
                 onPreguntar(seleccion.texto);
                 limpiar();

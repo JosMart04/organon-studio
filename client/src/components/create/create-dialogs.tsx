@@ -1,33 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { corpus } from "@/lib/api";
+import { ApiError, corpus, semantics } from "@/lib/api";
 import { useAsync } from "@/lib/use-async";
-import { EPOCHS, type Epoch } from "@/types/organon";
+import {
+  EPOCHS,
+  type Epoch,
+  type SemanticConcept,
+  type TermDefinition,
+} from "@/types/organon";
 import { humanize } from "@/lib/vocabulario";
 import { Button } from "@/components/ui/panel";
 import { Avatar } from "@/components/ui/badges";
 import { CAMPO, CAMPO_SERIF, Dialog, Field } from "@/components/ui/dialog";
 
 /**
- * Los tres formularios de alta rápida.
+ * Los formularios de alta rápida.
  *
  * El cuaderno se llena leyendo, no configurando: cada uno pide lo mínimo para
- * que la entrada sea útil y deja el resto para después. Solo el nombre y el
- * título son obligatorios.
+ * que la entrada sea útil y deja el resto para después.
  */
 
-function useEnvio(onDone: () => void) {
+function useEnvio<T>(onDone: (creado: T) => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
-  const enviar = async (accion: () => Promise<unknown>) => {
+  const enviar = async (accion: () => Promise<T>) => {
     setBusy(true);
     setError(undefined);
     try {
-      await accion();
-      onDone();
+      onDone(await accion());
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -414,6 +417,224 @@ export function PassageDialog({
       </div>
     </Dialog>
   );
+}
+
+// ---------------------------------------------------------------------------
+// Palabra del glosario
+// ---------------------------------------------------------------------------
+
+/** El tope de `semantic_concept.term` en el backend. */
+const TERMINO_MAX = 120;
+
+export function TermDialog({
+  open,
+  onClose,
+  onCreated,
+  defaultTerm,
+  defaultPhilosopherId,
+  defaultWorkId,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (definicion: TermDefinition) => void;
+  /** Desde el lector: la palabra seleccionada, y el autor y el libro que se leen. */
+  defaultTerm?: string;
+  defaultPhilosopherId?: number;
+  defaultWorkId?: number;
+}) {
+  const philosophers = useAsync(() => corpus.listPhilosophers(), [open], { enabled: open });
+  const works = useAsync(() => corpus.listWorks(), [open], { enabled: open });
+  const concepts = useAsync(() => semantics.listConcepts(), [open], { enabled: open });
+  const listaId = useId();
+  const [term, setTerm] = useState(defaultTerm ?? "");
+  const [philosopherId, setPhilosopherId] = useState<number | "">(defaultPhilosopherId ?? "");
+  const [workId, setWorkId] = useState<number | "">(defaultWorkId ?? "");
+  const [definition, setDefinition] = useState("");
+  const [notes, setNotes] = useState("");
+  const { busy, error, enviar } = useEnvio<TermDefinition>((definicion) => {
+    setTerm("");
+    setDefinition("");
+    setNotes("");
+    onCreated(definicion);
+    onClose();
+  });
+
+  const palabra = term.trim();
+  const autor =
+    philosopherId === ""
+      ? philosophers.data?.[0]
+      : philosophers.data?.find((p) => p.id === philosopherId);
+  // El backend no comprueba que el libro sea del autor: solo se ofrecen los suyos.
+  const libros = works.data?.filter((w) => w.philosopherId === autor?.id) ?? [];
+  const libro = libros.find((w) => w.id === workId);
+  const existente = concepts.data?.find((c) => mismaPalabra(c.term, palabra));
+
+  const demasiadoLarga = palabra.length > TERMINO_MAX;
+  const sinPensadores = philosophers.data?.length === 0;
+  const puedeGuardar =
+    palabra.length > 0 &&
+    !demasiadoLarga &&
+    definition.trim().length > 0 &&
+    autor !== undefined &&
+    // Hasta que lleguen los libros no se sabe si el propuesto es de este autor.
+    works.data !== undefined &&
+    !busy;
+
+  const guardar = async () => {
+    const concepto = await buscarOCrearConcepto(palabra);
+    try {
+      return await semantics.createDefinition({
+        conceptId: concepto.id,
+        philosopherId: autor!.id,
+        workId: libro?.id ?? null,
+        operationalDefinition: definition.trim(),
+        notes: notes.trim() || null,
+      });
+    } catch (e) {
+      // Solo cabe una definición por palabra, autor y libro, y el aviso del
+      // servidor habla de restricciones del esquema: aquí se dice qué pasa.
+      if (e instanceof ApiError && e.status === 409) {
+        throw new Error(
+          libro
+            ? `Ya tienes anotado qué entiende ${autor!.name} por «${concepto.term}» en «${libro.title}».`
+            : `Ya tienes anotado qué entiende ${autor!.name} por «${concepto.term}» en general. Elige un libro si ahí la usa con otro sentido.`,
+        );
+      }
+      throw e;
+    }
+  };
+
+  const fallo = error ?? philosophers.error ?? works.error;
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Anotar una palabra"
+      description="Qué entiende un autor cuando la usa. Otros pueden entender otra cosa."
+      wide
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button variant="primary" disabled={!puedeGuardar} onClick={() => enviar(guardar)}>
+            {busy && <Loader2 className="size-3.5 animate-spin" />}
+            Guardar
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3.5">
+        {sinPensadores && (
+          <p className="rounded border border-accent-500/40 bg-accent-900/40 px-3 py-2 text-[12px] text-accent-300">
+            Primero necesitas un pensador. Créalo y vuelve aquí.
+          </p>
+        )}
+
+        <Field
+          label="Palabra"
+          hint={
+            demasiadoLarga
+              ? `Es demasiado largo: deja solo la palabra o la expresión (${TERMINO_MAX} caracteres como mucho).`
+              : existente
+                ? `«${existente.term}» ya está en tu glosario: esto se añade a lo que tienes anotado.`
+                : undefined
+          }
+        >
+          <input
+            value={term}
+            onChange={(e) => setTerm(e.target.value)}
+            placeholder="Sustancia"
+            list={listaId}
+            className={CAMPO_SERIF}
+            autoFocus={!defaultTerm}
+          />
+        </Field>
+        <datalist id={listaId}>
+          {concepts.data?.map((c) => (
+            <option key={c.id} value={c.term} />
+          ))}
+        </datalist>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Autor">
+            <select
+              value={autor?.id ?? ""}
+              onChange={(e) => {
+                setPhilosopherId(Number(e.target.value));
+                setWorkId("");
+              }}
+              className={CAMPO}
+              disabled={sinPensadores}
+            >
+              {philosophers.data?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.avatarEmoji ? `${p.avatarEmoji} ` : ""}
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          <Field label="Libro" hint="Opcional. Elígelo si es ahí donde le da ese sentido.">
+            <select
+              value={libro?.id ?? ""}
+              onChange={(e) => setWorkId(e.target.value ? Number(e.target.value) : "")}
+              className={CAMPO}
+              disabled={sinPensadores}
+            >
+              <option value="">En general, en toda su obra</option>
+              {libros.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.title}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+
+        <Field label="¿Qué entiende por esta palabra?" hint="Lo que quiere decir el autor.">
+          <textarea
+            value={definition}
+            onChange={(e) => setDefinition(e.target.value)}
+            rows={4}
+            placeholder="Lo que existe de tal modo que no necesita de ninguna otra cosa para existir."
+            className={`${CAMPO_SERIF} resize-y`}
+            autoFocus={!!defaultTerm}
+          />
+        </Field>
+
+        <Field label="Tus notas" hint="Lo que piensas tú. Opcional.">
+          <textarea
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            rows={2}
+            placeholder="No es lo mismo que entiende…"
+            className={`${CAMPO_SERIF} resize-y`}
+          />
+        </Field>
+
+        {fallo && <p className="text-[12px] text-fallacy-300">{fallo}</p>}
+      </div>
+    </Dialog>
+  );
+}
+
+/** El mismo criterio que el backend: distingue tildes, pero no mayúsculas. */
+function mismaPalabra(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+/**
+ * La lista se pide al guardar y no se usa la que se cargó al abrir: si un
+ * intento anterior creó la palabra y falló en la definición, el siguiente tiene
+ * que encontrarla en vez de chocar con ella.
+ */
+async function buscarOCrearConcepto(term: string): Promise<SemanticConcept> {
+  const conceptos = await semantics.listConcepts();
+  const existente = conceptos.find((c) => mismaPalabra(c.term, term));
+  return existente ?? semantics.createConcept({ term, description: null });
 }
 
 /** «142», «p. 142» o «pág. 142» dan 142. Cualquier otra referencia no lleva número de página. */

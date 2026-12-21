@@ -272,6 +272,20 @@ export interface PassageRequest {
   personalNotes: string | null;
 }
 
+export interface SemanticConceptRequest {
+  term: string;
+  description: string | null;
+}
+
+export interface TermDefinitionRequest {
+  conceptId: number;
+  philosopherId: number;
+  /** Sin libro, la definición vale para toda la obra del autor. */
+  workId: number | null;
+  operationalDefinition: string;
+  notes: string | null;
+}
+
 export interface ObjectionRequest {
   objectionType: ObjectionType;
   explanation: string;
