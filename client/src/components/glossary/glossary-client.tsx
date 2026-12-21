@@ -39,12 +39,32 @@ export function GlossaryClient() {
 
   const readings = comparison.data?.readings ?? [];
 
+  const cabecera = (
+    <PageHeader
+      title="La misma palabra, significados distintos"
+      subtitle="Cuando dos filósofos discuten, a veces no se contradicen: es que llaman igual a cosas distintas. Aquí se ve de un vistazo."
+    />
+  );
+
+  // Sin palabras no hay nada que elegir ni comparar: ni la barra de conceptos
+  // ni un `conceptId` heredado de la URL tienen sentido.
+  if (concepts.data?.length === 0) {
+    return (
+      <div className="flex min-h-screen flex-col">
+        {cabecera}
+        <div className="flex-1 p-6">
+          <EmptyState
+            title="Todavía no hay ninguna palabra en tu glosario."
+            hint="Cuando las haya, verás aquí, en columnas, qué entiende cada autor por la misma palabra."
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen flex-col">
-      <PageHeader
-        title="La misma palabra, significados distintos"
-        subtitle="Cuando dos filósofos discuten, a veces no se contradicen: es que llaman igual a cosas distintas. Aquí se ve de un vistazo."
-      />
+      {cabecera}
 
       <div className="flex flex-wrap gap-1.5 border-b border-ink-800 px-6 py-3">
         {concepts.data?.map((concept) => (
@@ -67,7 +87,11 @@ export function GlossaryClient() {
       </div>
 
       <div className="flex-1 p-6">
-        {comparison.loading && <p className="text-sm text-ink-500">Cargando…</p>}
+        {(!concepts.data || comparison.loading) && (
+          <p className="text-sm text-ink-500">Cargando…</p>
+        )}
+
+        {comparison.error && <ErrorState message={comparison.error} />}
 
         {comparison.data && (
           <>
