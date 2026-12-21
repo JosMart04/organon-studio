@@ -40,6 +40,19 @@ public class SemanticsController {
         return semanticsService.createConcept(request);
     }
 
+    @PutMapping("/concepts/{id}")
+    public SemanticConceptDto updateConcept(@PathVariable Long id,
+                                            @Valid @RequestBody SemanticConceptRequest request) {
+        return semanticsService.updateConcept(id, request);
+    }
+
+    /** Borra tambien todas las definiciones de la palabra. */
+    @DeleteMapping("/concepts/{id}")
+    public ResponseEntity<Void> deleteConcept(@PathVariable Long id) {
+        semanticsService.deleteConcept(id);
+        return ResponseEntity.noContent().build();
+    }
+
     /** Todas las lecturas rivales de un concepto, para el comparador lado a lado. */
     @GetMapping("/concepts/{id}/comparison")
     public ConceptComparisonDto compareConcept(@PathVariable Long id) {

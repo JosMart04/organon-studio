@@ -54,11 +54,26 @@ public class SemanticsService {
 
     @Transactional
     public SemanticConceptDto createConcept(SemanticConceptRequest request) {
-        conceptRepository.findByTermIgnoreCase(request.term()).ifPresent(existing -> {
-            throw new ConflictException("El termino " + existing.getTerm() + " ya esta en el glosario");
-        });
+        requireFreeTerm(request.term(), null);
         SemanticConcept concept = new SemanticConcept(request.term(), request.description());
         return mapper.toDto(conceptRepository.save(concept), 0);
+    }
+
+    /** Corrige la palabra para todos los autores a la vez: sus definiciones no se tocan. */
+    @Transactional
+    public SemanticConceptDto updateConcept(Long id, SemanticConceptRequest request) {
+        SemanticConcept concept = requireConcept(id);
+        requireFreeTerm(request.term(), id);
+        concept.setTerm(request.term());
+        concept.setDescription(request.description());
+        return mapper.toDto(
+                concept, definitionRepository.findByConceptIdOrderByPhilosopherNameAsc(id).size());
+    }
+
+    /** Borra la palabra con todas sus lecturas: el esquema las arrastra en cascada. */
+    @Transactional
+    public void deleteConcept(Long id) {
+        conceptRepository.delete(requireConcept(id));
     }
 
     /**
@@ -179,6 +194,16 @@ public class SemanticsService {
         return definitionRepository.findForReadingContext(philosopherId, workId).stream()
                 .map(mapper::toDto)
                 .toList();
+    }
+
+    /** Una palabra no se repite, ni cambiando mayusculas; corregirse a si misma si vale. */
+    private void requireFreeTerm(String term, Long ownId) {
+        conceptRepository.findByTermIgnoreCase(term)
+                .filter(existing -> !existing.getId().equals(ownId))
+                .ifPresent(existing -> {
+                    throw new ConflictException(
+                            "El termino " + existing.getTerm() + " ya esta en el glosario");
+                });
     }
 
     SemanticConcept requireConcept(Long id) {
