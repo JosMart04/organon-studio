@@ -171,9 +171,24 @@ export const semantics = {
   createConcept: (body: SemanticConceptRequest) =>
     request<SemanticConcept>("/semantics/concepts", { method: "POST", ...json(body) }),
 
+  /** Corrige la palabra para todos los autores. Falla con 409 si ya hay otra igual. */
+  updateConcept: (id: number, body: SemanticConceptRequest) =>
+    request<SemanticConcept>(`/semantics/concepts/${id}`, { method: "PUT", ...json(body) }),
+
+  /** Borra la palabra y todo lo que cada autor entiende por ella. */
+  removeConcept: (id: number) =>
+    request<void>(`/semantics/concepts/${id}`, { method: "DELETE" }),
+
   /** Falla con 409 si ese autor ya tiene definida la palabra en el mismo libro. */
   createDefinition: (body: TermDefinitionRequest) =>
     request<TermDefinition>("/semantics/definitions", { method: "POST", ...json(body) }),
+
+  /** Falla con 409 si al cambiar de autor o de libro choca con otra definición. */
+  updateDefinition: (id: number, body: TermDefinitionRequest) =>
+    request<TermDefinition>(`/semantics/definitions/${id}`, { method: "PUT", ...json(body) }),
+
+  removeDefinition: (id: number) =>
+    request<void>(`/semantics/definitions/${id}`, { method: "DELETE" }),
 };
 
 // ---------------------------------------------------------------------------

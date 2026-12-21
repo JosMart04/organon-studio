@@ -22,7 +22,7 @@ import { CAMPO, CAMPO_SERIF, Dialog, Field } from "@/components/ui/dialog";
  * que la entrada sea útil y deja el resto para después.
  */
 
-function useEnvio<T>(onDone: (creado: T) => void) {
+export function useEnvio<T>(onDone: (creado: T) => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -424,7 +424,7 @@ export function PassageDialog({
 // ---------------------------------------------------------------------------
 
 /** El tope de `semantic_concept.term` en el backend. */
-const TERMINO_MAX = 120;
+export const TERMINO_MAX = 120;
 
 export function TermDialog({
   open,
@@ -433,6 +433,7 @@ export function TermDialog({
   defaultTerm,
   defaultPhilosopherId,
   defaultWorkId,
+  definicion,
 }: {
   open: boolean;
   onClose: () => void;
@@ -441,21 +442,28 @@ export function TermDialog({
   defaultTerm?: string;
   defaultPhilosopherId?: number;
   defaultWorkId?: number;
+  /**
+   * Lo ya anotado que se corrige. La palabra queda fija: es de todos los autores
+   * que la usan, y se corrige aparte. Solo se lee al montar.
+   */
+  definicion?: TermDefinition;
 }) {
   const philosophers = useAsync(() => corpus.listPhilosophers(), [open], { enabled: open });
   const works = useAsync(() => corpus.listWorks(), [open], { enabled: open });
   const concepts = useAsync(() => semantics.listConcepts(), [open], { enabled: open });
   const listaId = useId();
-  const [term, setTerm] = useState(defaultTerm ?? "");
-  const [philosopherId, setPhilosopherId] = useState<number | "">(defaultPhilosopherId ?? "");
-  const [workId, setWorkId] = useState<number | "">(defaultWorkId ?? "");
-  const [definition, setDefinition] = useState("");
-  const [notes, setNotes] = useState("");
-  const { busy, error, enviar } = useEnvio<TermDefinition>((definicion) => {
+  const [term, setTerm] = useState(definicion?.term ?? defaultTerm ?? "");
+  const [philosopherId, setPhilosopherId] = useState<number | "">(
+    definicion?.philosopherId ?? defaultPhilosopherId ?? "",
+  );
+  const [workId, setWorkId] = useState<number | "">(definicion?.workId ?? defaultWorkId ?? "");
+  const [definition, setDefinition] = useState(definicion?.operationalDefinition ?? "");
+  const [notes, setNotes] = useState(definicion?.notes ?? "");
+  const { busy, error, enviar } = useEnvio<TermDefinition>((guardada) => {
     setTerm("");
     setDefinition("");
     setNotes("");
-    onCreated(definicion);
+    onCreated(guardada);
     onClose();
   });
 
@@ -481,15 +489,20 @@ export function TermDialog({
     !busy;
 
   const guardar = async () => {
-    const concepto = await buscarOCrearConcepto(palabra);
+    const concepto = definicion
+      ? { id: definicion.conceptId, term: definicion.term }
+      : await buscarOCrearConcepto(palabra);
+    const cuerpo = {
+      conceptId: concepto.id,
+      philosopherId: autor!.id,
+      workId: libro?.id ?? null,
+      operationalDefinition: definition.trim(),
+      notes: notes.trim() || null,
+    };
     try {
-      return await semantics.createDefinition({
-        conceptId: concepto.id,
-        philosopherId: autor!.id,
-        workId: libro?.id ?? null,
-        operationalDefinition: definition.trim(),
-        notes: notes.trim() || null,
-      });
+      return definicion
+        ? await semantics.updateDefinition(definicion.id, cuerpo)
+        : await semantics.createDefinition(cuerpo);
     } catch (e) {
       // Solo cabe una definición por palabra, autor y libro, y el aviso del
       // servidor habla de restricciones del esquema: aquí se dice qué pasa.
@@ -510,8 +523,12 @@ export function TermDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Anotar una palabra"
-      description="Qué entiende un autor cuando la usa. Otros pueden entender otra cosa."
+      title={definicion ? `Corregir «${definicion.term}»` : "Anotar una palabra"}
+      description={
+        definicion
+          ? "Cambia lo que anotaste de este autor. Lo de los demás no se toca."
+          : "Qué entiende un autor cuando la usa. Otros pueden entender otra cosa."
+      }
       wide
       footer={
         <>
@@ -532,30 +549,34 @@ export function TermDialog({
           </p>
         )}
 
-        <Field
-          label="Palabra"
-          hint={
-            demasiadoLarga
-              ? `Es demasiado largo: deja solo la palabra o la expresión (${TERMINO_MAX} caracteres como mucho).`
-              : existente
-                ? `«${existente.term}» ya está en tu glosario: esto se añade a lo que tienes anotado.`
-                : undefined
-          }
-        >
-          <input
-            value={term}
-            onChange={(e) => setTerm(e.target.value)}
-            placeholder="Sustancia"
-            list={listaId}
-            className={CAMPO_SERIF}
-            autoFocus={!defaultTerm}
-          />
-        </Field>
-        <datalist id={listaId}>
-          {concepts.data?.map((c) => (
-            <option key={c.id} value={c.term} />
-          ))}
-        </datalist>
+        {!definicion && (
+          <>
+            <Field
+              label="Palabra"
+              hint={
+                demasiadoLarga
+                  ? `Es demasiado largo: deja solo la palabra o la expresión (${TERMINO_MAX} caracteres como mucho).`
+                  : existente
+                    ? `«${existente.term}» ya está en tu glosario: esto se añade a lo que tienes anotado.`
+                    : undefined
+              }
+            >
+              <input
+                value={term}
+                onChange={(e) => setTerm(e.target.value)}
+                placeholder="Sustancia"
+                list={listaId}
+                className={CAMPO_SERIF}
+                autoFocus={!defaultTerm}
+              />
+            </Field>
+            <datalist id={listaId}>
+              {concepts.data?.map((c) => (
+                <option key={c.id} value={c.term} />
+              ))}
+            </datalist>
+          </>
+        )}
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Autor">
@@ -601,7 +622,7 @@ export function TermDialog({
             rows={4}
             placeholder="Lo que existe de tal modo que no necesita de ninguna otra cosa para existir."
             className={`${CAMPO_SERIF} resize-y`}
-            autoFocus={!!defaultTerm}
+            autoFocus={!!defaultTerm || !!definicion}
           />
         </Field>
 
