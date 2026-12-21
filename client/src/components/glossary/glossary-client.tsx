@@ -2,18 +2,21 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Columns3, TriangleAlert } from "lucide-react";
+import { Columns3, Plus, TriangleAlert } from "lucide-react";
 import { semantics } from "@/lib/api";
 import { useAsync } from "@/lib/use-async";
-import { useCorpusVersion } from "@/lib/corpus-refresh";
+import { useCorpusVersion, useRefrescarCorpus } from "@/lib/corpus-refresh";
 import { cn } from "@/lib/cn";
-import { EmptyState, ErrorState, PageHeader } from "@/components/ui/panel";
+import { Button, EmptyState, ErrorState, PageHeader } from "@/components/ui/panel";
+import { TermDialog } from "@/components/create/create-dialogs";
 
 export function GlossaryClient() {
   const params = useSearchParams();
   const initial = params.get("conceptId");
 
+  const [anotando, setAnotando] = useState(false);
   const corpusVersion = useCorpusVersion();
+  const refrescar = useRefrescarCorpus();
   const concepts = useAsync(() => semantics.listConcepts(), [corpusVersion]);
   const [picked, setPicked] = useState<number | undefined>(
     initial ? Number(initial) : undefined,
@@ -25,7 +28,7 @@ export function GlossaryClient() {
 
   const comparison = useAsync(
     () => semantics.compareConcept(conceptId!),
-    [conceptId],
+    [conceptId, corpusVersion],
     { enabled: conceptId !== undefined },
   );
 
@@ -40,10 +43,26 @@ export function GlossaryClient() {
   const readings = comparison.data?.readings ?? [];
 
   const cabecera = (
-    <PageHeader
-      title="La misma palabra, significados distintos"
-      subtitle="Cuando dos filósofos discuten, a veces no se contradicen: es que llaman igual a cosas distintas. Aquí se ve de un vistazo."
-    />
+    <>
+      <PageHeader
+        title="La misma palabra, significados distintos"
+        subtitle="Cuando dos filósofos discuten, a veces no se contradicen: es que llaman igual a cosas distintas. Aquí se ve de un vistazo."
+        actions={
+          <Button variant="primary" onClick={() => setAnotando(true)}>
+            <Plus className="size-3.5" />
+            Anotar palabra
+          </Button>
+        }
+      />
+      <TermDialog
+        open={anotando}
+        onClose={() => setAnotando(false)}
+        onCreated={(definicion) => {
+          setPicked(definicion.conceptId);
+          refrescar();
+        }}
+      />
+    </>
   );
 
   // Sin palabras no hay nada que elegir ni comparar: ni la barra de conceptos
@@ -55,7 +74,7 @@ export function GlossaryClient() {
         <div className="flex-1 p-6">
           <EmptyState
             title="Todavía no hay ninguna palabra en tu glosario."
-            hint="Cuando las haya, verás aquí, en columnas, qué entiende cada autor por la misma palabra."
+            hint="Anota la primera y verás aquí, en columnas, qué entiende cada autor por la misma palabra."
           />
         </div>
       </div>

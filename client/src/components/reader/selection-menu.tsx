@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookMarked, Bot, Loader2, Quote, SquarePlus, X } from "lucide-react";
+import { BookMarked, BookPlus, Bot, Loader2, Quote, SquarePlus, X } from "lucide-react";
 import { semantics } from "@/lib/api";
 import type { ResolvedTerm } from "@/types/organon";
 import { humanize } from "@/components/ui/badges";
@@ -24,6 +24,7 @@ export function SelectionMenu({
   philosopherId,
   passageId,
   onGuardar,
+  onAnotar,
   onPreguntar,
   onClose,
 }: {
@@ -34,6 +35,8 @@ export function SelectionMenu({
   philosopherId?: number;
   passageId?: number;
   onGuardar?: () => void;
+  /** Se ofrece al buscar el término, si este autor todavía no lo tiene anotado. */
+  onAnotar?: () => void;
   onPreguntar?: () => void;
   onClose: () => void;
 }) {
@@ -41,6 +44,7 @@ export function SelectionMenu({
   const [lookup, setLookup] = useState<ResolvedTerm>();
   const [looking, setLooking] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  const [lookupError, setLookupError] = useState<string>();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -59,6 +63,7 @@ export function SelectionMenu({
     if (philosopherId === undefined) return;
     setLooking(true);
     setNotFound(false);
+    setLookupError(undefined);
     try {
       const result = await semantics.resolve(text, philosopherId, workId);
       if (result.scope === "SIN_DEFINICION" && result.rivalReadings.length === 0) {
@@ -66,8 +71,10 @@ export function SelectionMenu({
       } else {
         setLookup(result);
       }
-    } catch {
-      setNotFound(true);
+    } catch (e) {
+      // No haber podido mirar no es lo mismo que no estar: ofrecer anotarla
+      // aquí invitaría a repetir una palabra que quizá ya existe.
+      setLookupError(e instanceof Error ? e.message : String(e));
     } finally {
       setLooking(false);
     }
@@ -75,6 +82,17 @@ export function SelectionMenu({
 
   const boton =
     "flex items-center gap-1.5 rounded px-2.5 py-1.5 text-[11px] font-medium text-ink-200 transition-colors hover:bg-ink-700";
+
+  const anotar = onAnotar && (
+    <button
+      onClick={onAnotar}
+      onMouseDown={(e) => e.preventDefault()}
+      className="flex shrink-0 items-center gap-1.5 rounded border border-term-500/50 bg-term-900 px-2 py-1 text-[11px] font-medium text-term-300 transition-colors hover:bg-term-500/20"
+    >
+      <BookPlus className="size-3.5" />
+      Anotarla
+    </button>
+  );
 
   return (
     <div
@@ -131,8 +149,15 @@ export function SelectionMenu({
         </div>
 
         {notFound && (
-          <p className="border-t border-ink-700 px-3 py-2 text-[11px] text-ink-500">
-            «{truncate(text)}» no está en el glosario.
+          <div className="flex items-center justify-between gap-3 border-t border-ink-700 px-3 py-2">
+            <p className="text-[11px] text-ink-500">«{truncate(text)}» no está en el glosario.</p>
+            {anotar}
+          </div>
+        )}
+
+        {lookupError && (
+          <p className="border-t border-ink-700 px-3 py-2 text-[11px] text-fallacy-300">
+            No he podido mirar el glosario: {lookupError}
           </p>
         )}
 
@@ -148,9 +173,12 @@ export function SelectionMenu({
                 </p>
               </div>
             ) : (
-              <p className="text-[11px] text-ink-500">
-                Este autor no fija el término, pero otros sí:
-              </p>
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-[11px] text-ink-500">
+                  Este autor no fija el término, pero otros sí:
+                </p>
+                {anotar}
+              </div>
             )}
 
             {lookup.rivalReadings.length > 0 && (

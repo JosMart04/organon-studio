@@ -29,7 +29,9 @@ import type {
   SearchResponse,
   SearchResult,
   SemanticConcept,
+  SemanticConceptRequest,
   TermDefinition,
+  TermDefinitionRequest,
   Work,
   WorkRequest,
 } from "@/types/organon";
@@ -164,6 +166,14 @@ export const semantics = {
     request<TermDefinition[]>("/semantics/reading-context", {
       query: { philosopherId, workId },
     }),
+
+  /** Falla con 409 si la palabra ya está en el glosario, sin distinguir mayúsculas. */
+  createConcept: (body: SemanticConceptRequest) =>
+    request<SemanticConcept>("/semantics/concepts", { method: "POST", ...json(body) }),
+
+  /** Falla con 409 si ese autor ya tiene definida la palabra en el mismo libro. */
+  createDefinition: (body: TermDefinitionRequest) =>
+    request<TermDefinition>("/semantics/definitions", { method: "POST", ...json(body) }),
 };
 
 // ---------------------------------------------------------------------------
