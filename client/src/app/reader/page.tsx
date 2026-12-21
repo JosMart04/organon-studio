@@ -471,6 +471,7 @@ function SelectableText({
           text={seleccion.texto}
           x={seleccion.x}
           y={seleccion.y}
+          alto={seleccion.alto}
           workId={work.id}
           philosopherId={work.philosopherId}
           passageId={passage.id}

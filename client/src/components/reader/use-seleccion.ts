@@ -8,6 +8,8 @@ export interface Seleccion {
   /** Centro superior de la selección, relativo al contenedor: ahí se ancla el menú. */
   x: number;
   y: number;
+  /** Alto de la selección, por si el menú solo cabe debajo. */
+  alto: number;
   /** Página del PDF donde empieza la selección, si la hay. */
   pagina?: number;
 }
@@ -43,6 +45,7 @@ export function useSeleccion(hostRef: RefObject<HTMLElement | null>) {
       texto,
       x: caja.left - base.left + caja.width / 2,
       y: caja.top - base.top,
+      alto: caja.height,
       pagina: pagina > 0 ? pagina : undefined,
     });
   }, [hostRef]);
